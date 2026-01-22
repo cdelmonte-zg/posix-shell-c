@@ -32,7 +32,19 @@ int main(int argc, char *argv[]) {
           printf("\n");
         }
         continue;
-      }
+      } else if (strcmp(token, "type") == 0) {
+        char *arg = strtok(NULL, " ");
+        if (arg != NULL) {
+          if (strcmp(arg, "echo") == 0 || strcmp(arg, "type") == 0 || strcmp(arg, "exit") == 0) {
+            printf("%s is a shell builtin\n", arg);
+          } else {
+            printf("%s: not found\n", arg);
+          }
+        } else {
+          printf("type: missing argument\n");
+        }
+        continue;
+      } 
     } 
 
     printf("%s: command not found\n", command);

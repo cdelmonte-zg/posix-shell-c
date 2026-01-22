@@ -11,10 +11,13 @@ int main(int argc, char *argv[]) {
 
     char command[1024];
     fgets(command, sizeof(command), stdin);
-
     command[strcspn(command, "\n")] = 0;
-    printf("%s: command not found\n", command);
+    
+    if (strcmp(command, "exit") == 0) {
+      break;
+    }
 
+    printf("%s: command not found\n", command);
   }
 
   return 0;

@@ -1,140 +1,128 @@
+#define _POSIX_C_SOURCE 200809L
+
+#include "scanner.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/unistd.h>
 #include <sys/wait.h>
+#include <unistd.h>
+
+char *find_in_path(const char *cmd) {
+    static char fullpath[1024];
+
+    char *path = getenv("PATH");
+
+    if (path == NULL) {
+        return NULL;
+    }
+
+    char *path_copy = strdup(path);
+    char *dir = strtok(path_copy, ":");
+
+    while (dir != NULL) {
+        snprintf(fullpath, sizeof(fullpath), "%s/%s", dir, cmd);
+        if (access(fullpath, X_OK) == 0) {
+            free(path_copy);
+            return fullpath;
+        }
+        dir = strtok(NULL, ":");
+    }
+
+    free(path_copy);
+    return NULL;
+}
 
 int main(int argc, char *argv[]) {
-  while (1) {
+    while (1) {
 
-    // Flush after every printf
-    setbuf(stdout, NULL);
-    printf("$ ");
+        // Flush after every printf
+        setbuf(stdout, NULL);
+        printf("$ ");
 
-    char command[1024];
-    fgets(command, sizeof(command), stdin);
-    command[strcspn(command, "\n")] = 0;
-    
-    if (strcmp(command, "exit") == 0) {
-      break;
-    } 
+        char input[1024];
+        if (fgets(input, sizeof(input), stdin) == NULL)
+            break;
 
-    char *command_copy = strdup(command);
+        input[strcspn(input, "\n")] = 0;
 
-    char *token = strtok(command, " ");
-    if (token != NULL) {
-      if (strcmp(token, "echo") == 0) {
-        char *arg = strtok(NULL, " ");
-        if (arg != NULL) {
-          printf("%s", arg);
+        Command cmd;
+        initCommand(&cmd);
+        scan(&cmd, input);
 
-          while ((arg = strtok(NULL, " ")) != NULL) {
-            printf(" %s", arg);
-          }
-          printf("\n");
-        } else {
-          printf("\n");
-        }
-        continue;
-      } else if (strcmp(token, "type") == 0) {
-        char *arg = strtok(NULL, " ");
-        if (arg != NULL) {
-          if (strcmp(arg, "echo") == 0 || strcmp(arg, "type") == 0 || strcmp(arg, "exit") == 0) {
-            printf("%s is a shell builtin\n", arg);
-          } else {
-            char *path = getenv("PATH");
-            if (path != NULL) {
-              char *path_copy = strdup(path);
-
-              char *dir = strtok(path_copy, ":");
-              int found = 0;
-
-              while (dir != NULL) {
-                char fullpath[1024];
-                snprintf(fullpath, sizeof(fullpath), "%s/%s", dir, arg);
-                if (access(fullpath, X_OK) == 0) {
-                  printf("%s is %s\n", arg, fullpath);
-                  found = 1;
-                  break;
-                }
-                dir = strtok(NULL, ":");
-              }
-              free(path_copy);
-              if (found == 0)  {
-                printf("%s: not found\n", arg);
-              }
-            } else {
-              printf("%s: not found\n", arg);
-            }
-          }
-        } else {
-          printf("type: missing argument\n");
-        }
-        continue;
-      } else {
-        char *path = getenv("PATH");
-        if (path != NULL) {
-          char *path_copy = strdup(path);
-
-          char *dir = strtok(path_copy, ":");
-          int found_executable = 0;
-
-          while (dir != NULL && !found_executable) {
-            char fullpath[1024];
-            snprintf(fullpath, sizeof(fullpath), "%s/%s", dir, token);
-            if (access(fullpath, X_OK) == 0) {
-              
-              int count = 0;
-              char *tmp = command_copy;
-              while (*tmp) {
-                if (*tmp == ' ') {
-                  count++;
-                } 
-                tmp++;
-              }
-              char *argv[count + 2];
-              
-              char *arg_copy = strdup(command_copy);
-              char *arg = strtok(arg_copy, " ");
-
-              int arg_index = 0;
-              while (arg != NULL) {
-                argv[arg_index++] = arg;
-                arg = strtok(NULL, " ");
-              }
-              argv[arg_index] = NULL;
-              
-              pid_t pid = fork();
-              if (pid < 0) {
-                perror("fork failed");
-                free(arg_copy);
-                free(path_copy);
-                free(command_copy);
-                exit(EXIT_FAILURE);
-              } else if (pid == 0) {
-                execvp(fullpath, argv);
-                exit(1);
-              } else {
-                int status;
-                waitpid(pid, &status, 0);
-              }
-              free(arg_copy);
-              found_executable = 1;
-            }
-            dir = strtok(NULL, ":");
-          }
-          free(path_copy);
-          if (found_executable) {
-            free(command_copy);
+        if (cmd.argc == 0) {
+            freeCommand(&cmd);
             continue;
-          }
         }
-      }
-    }
-    
-    free(command_copy);
-    printf("%s: command not found\n", command);
-  }
 
-  return 0;
+        if (strcmp(cmd.argv[0], "exit") == 0) {
+            int code = 0;
+
+            if (cmd.argc > 1)
+                code = atoi(cmd.argv[1]);
+
+            freeCommand(&cmd);
+            exit(code);
+        }
+
+        if (strcmp(cmd.argv[0], "echo") == 0) {
+
+            for (int i = 1; i < cmd.argc; i++) {
+                if (i > 1)
+                    printf(" ");
+                printf("%s", cmd.argv[i]);
+            }
+
+            printf("\n");
+
+            freeCommand(&cmd);
+            continue;
+        }
+
+        if (strcmp(cmd.argv[0], "type") == 0) {
+
+            for (int i = 1; i < cmd.argc; i++) {
+                char *arg = cmd.argv[i];
+
+                if (strcmp(arg, "echo") == 0 || strcmp(arg, "type") == 0 ||
+                    strcmp(arg, "exit") == 0) {
+                    printf("%s is a shell builtin\n", arg);
+                } else {
+                    char *path = find_in_path(arg);
+
+                    if (path) {
+                        printf("%s is %s\n", arg, path);
+                    } else {
+                        printf("%s: not found\n", arg);
+                    }
+                }
+            }
+
+            freeCommand(&cmd);
+            continue;
+        }
+
+        char *path = find_in_path(cmd.argv[0]);
+
+        if (path) {
+            pid_t pid = fork();
+
+            if (pid < 0) {
+                perror("fork failed");
+                freeCommand(&cmd);
+                exit(EXIT_FAILURE);
+            } else if (pid == 0) {
+                execv(path, cmd.argv);
+                exit(1);
+            } else {
+                waitpid(pid, NULL, 0);
+            }
+            freeCommand(&cmd);
+            continue;
+        }
+
+        printf("%s: command not found\n", cmd.argv[0]);
+        freeCommand(&cmd);
+    }
+
+    return 0;
 }

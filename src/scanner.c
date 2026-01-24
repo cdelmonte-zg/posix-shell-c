@@ -47,7 +47,7 @@ bool scan(Command *cmd, const char *input) {
             } else if (*input == '\'') {
                 input++;
 
-                input = read_until(input, '\'', true, buffer, &buf_len);
+                input = read_until(input, '\'', false, buffer, &buf_len);
 
                 if (input == NULL) {
                     return false;

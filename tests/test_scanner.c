@@ -3,7 +3,8 @@
 #include <stdio.h>
 #include <string.h>
 
-// gcc -o tests/test_scanner tests/test_scanner.c src/scanner.c && ./tests/test_scanner
+// gcc -o tests/test_scanner tests/test_scanner.c src/scanner.c &&
+// ./tests/test_scanner
 
 // ============ HELPERS =============
 
@@ -90,8 +91,35 @@ void test_backslashes() {
     // assert_argc(&cmd, 2);
     assert_argv(&cmd, 0, "echo");
     assert_argv(&cmd, 1, "three   spaces");
+    printf("Ok\n");
 }
 
+void test_single_quotes_in_double() {
+    printf("test_single_quotes_in_double... ");
+    Command cmd;
+    initCommand(&cmd);
+
+    assert(scan(&cmd, "\"exe with \'single quotes\'\""));
+    assert_argc(&cmd, 1);
+    assert_argv(&cmd, 0, "exe with 'single quotes'");
+
+    freeCommand(&cmd);
+    printf("OK\n");
+}
+
+void test_double_quotes_with_escaped_single() {
+      printf("test_double_quotes_with_escaped_single... ");
+      Command cmd;
+      initCommand(&cmd);
+
+      assert(scan(&cmd, "\"exe with \\'single quotes\\'\" /tmp/dog/f3"));
+      assert_argc(&cmd, 2);
+      assert_argv(&cmd, 0, "exe with 'single quotes'");
+      assert_argv(&cmd, 1, "/tmp/dog/f3");
+
+      freeCommand(&cmd);
+      printf("OK\n");
+  }
 
 // ============ MAIN =============
 
@@ -104,6 +132,8 @@ int main() {
     test_empty_quotes();
 
     test_backslashes();
+    test_single_quotes_in_double();
+    test_double_quotes_with_escaped_single();
 
     printf("\nAll tests passed!\n\n");
     return 0;

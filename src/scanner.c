@@ -4,7 +4,8 @@ const char *read_until(const char *input, char delim, bool handle_escape,
                        char *buffer, int *buf_len) {
     while (*input != delim && *input != '\0') {
 
-        if (handle_escape && *input == '\\' && input[1] != '\0') {
+        if (handle_escape && *input == '\\' &&
+            (input[1] == '\"' || input[1] == '\\' || input[1] == '$')) {
             input++;
         }
 
@@ -19,8 +20,6 @@ const char *read_until(const char *input, char delim, bool handle_escape,
 }
 
 bool scan(Command *cmd, const char *input) {
-    // todou
-
     int capacity = 8;
     cmd->argv = malloc(capacity * sizeof(char *));
     cmd->argc = 0;

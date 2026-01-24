@@ -53,8 +53,8 @@ void test_consecutive_spaces() {
     printf("OK\n");
 }
 
-void test_simple_quote() {
-    printf("test_simple_quote... ");
+void test_simple_quotes() {
+    printf("test_simple_quotes... ");
     Command cmd;
     initCommand(&cmd);
 
@@ -81,6 +81,17 @@ void test_empty_quotes() {
     printf("OK\n");
 }
 
+void test_backslashes() {
+    printf("test_backslashes");
+    Command cmd;
+    initCommand(&cmd);
+
+    assert(scan(&cmd, "echo three\\ \\ \\ spaces"));
+    // assert_argc(&cmd, 2);
+    assert_argv(&cmd, 0, "echo");
+    assert_argv(&cmd, 1, "three   spaces");
+}
+
 
 // ============ MAIN =============
 
@@ -89,8 +100,10 @@ int main() {
 
     test_simple_command();
     test_consecutive_spaces();
-    test_simple_quote();
+    test_simple_quotes();
     test_empty_quotes();
+
+    test_backslashes();
 
     printf("\nAll tests passed!\n\n");
     return 0;

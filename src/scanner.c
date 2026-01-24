@@ -35,6 +35,18 @@ bool scan(Command *cmd, const char *input) {
                 }
 
                 input++;
+            } else if (*input == '\"') {
+                input++;
+
+                while (*input != '\"' && *input != '\0') {
+                    buffer[buf_len++] = *input++;
+                }
+
+                if (*input == '\0') {
+                    return false;
+                }
+
+                input++;
             } else {
                 buffer[buf_len++] = *input++;
             }

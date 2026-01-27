@@ -1,13 +1,54 @@
 #define _POSIX_C_SOURCE 200809L
 
-#include "scanner.h"
+#include "parser.h"
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
-char *find_in_path(const char *cmd) {
+static void applyRedirects(Command *cmd, int *saved_stdout, int *saved_stderr) {
+    *saved_stdout = -1;
+    *saved_stderr = -1;
+
+    for (int i = 0; i < cmd->redirects_count; i++) {
+        Redirect *r = cmd->redirects[i];
+        int flags = O_WRONLY | O_CREAT | (r->append ? O_APPEND : O_TRUNC);
+        int fd = open(r->filename, flags, 0644);
+
+        if (fd < 0) {
+            perror("open");
+            continue;
+        }
+
+        if (r->type == REDIRECT_STD) {
+            if (*saved_stdout == -1) {
+                *saved_stdout = dup(STDOUT_FILENO);
+            }
+            dup2(fd, STDOUT_FILENO);
+        } else {
+            if (*saved_stderr == -1) {
+                *saved_stderr = dup(STDERR_FILENO);
+            }
+            dup2(fd, STDERR_FILENO);
+        }
+        close(fd);
+    }
+}
+
+static void restoreRedirects(int saved_stdout, int saved_stderr) {
+    if (saved_stdout != -1) {
+        dup2(saved_stdout, STDOUT_FILENO);
+        close(saved_stdout);
+    }
+    if (saved_stderr != -1) {
+        dup2(saved_stderr, STDERR_FILENO);
+        close(saved_stderr);
+    }
+}
+
+static char *find_in_path(const char *cmd) {
     static char fullpath[1024];
 
     char *path = getenv("PATH");
@@ -43,86 +84,85 @@ int main(int argc, char *argv[]) {
         if (fgets(input, sizeof(input), stdin) == NULL)
             break;
 
-        input[strcspn(input, "\n")] = 0;
+        Command *cmd = parse(input);
 
-        Command cmd;
-        initCommand(&cmd);
-        scan(&cmd, input);
-
-        if (cmd.argc == 0) {
-            freeCommand(&cmd);
+        switch (cmd->type) {
+        case CMD_NONE: {
+            freeCommand(cmd);
             continue;
         }
 
-        if (strcmp(cmd.argv[0], "exit") == 0) {
-            int code = 0;
-
-            if (cmd.argc > 1)
-                code = atoi(cmd.argv[1]);
-
-            freeCommand(&cmd);
+        case CMD_EXIT: {
+            int code = (cmd->argc > 0) ? atoi(cmd->argv[0]) : 0;
+            freeCommand(cmd);
             exit(code);
+            break;
         }
+        case CMD_ECHO: {
+            int saved_stdout, saved_stderr;
+            applyRedirects(cmd, &saved_stdout, &saved_stderr);
 
-        if (strcmp(cmd.argv[0], "echo") == 0) {
-
-            for (int i = 1; i < cmd.argc; i++) {
-                if (i > 1)
+            for (int i = 0; i < cmd->argc; i++) {
+                if (i > 0) {
                     printf(" ");
-                printf("%s", cmd.argv[i]);
+                }
+                printf("%s", cmd->argv[i]);
             }
-
             printf("\n");
 
-            freeCommand(&cmd);
+            restoreRedirects(saved_stdout, saved_stderr);
+            freeCommand(cmd);
             continue;
         }
+        case CMD_TYPE: {
+            int saved_stdout, saved_stderr;
+            applyRedirects(cmd, &saved_stdout, &saved_stderr);
 
-        if (strcmp(cmd.argv[0], "type") == 0) {
-
-            for (int i = 1; i < cmd.argc; i++) {
-                char *arg = cmd.argv[i];
-
-                if (strcmp(arg, "echo") == 0 || strcmp(arg, "type") == 0 ||
-                    strcmp(arg, "exit") == 0) {
-                    printf("%s is a shell builtin\n", arg);
+            for (int i = 0; i < cmd->argc; i++) {
+                if (strcmp(cmd->argv[i], "echo") == 0 ||
+                    strcmp(cmd->argv[i], "type") == 0 ||
+                    strcmp(cmd->argv[i], "exit") == 0) {
+                    printf("%s is a shell builtin\n", cmd->argv[i]);
                 } else {
-                    char *path = find_in_path(arg);
+                    char *path = find_in_path(cmd->argv[i]);
 
                     if (path) {
-                        printf("%s is %s\n", arg, path);
+                        printf("%s is %s\n", cmd->argv[i], path);
                     } else {
-                        printf("%s: not found\n", arg);
+                        printf("%s: not found\n", cmd->argv[i]);
                     }
                 }
             }
 
-            freeCommand(&cmd);
+            restoreRedirects(saved_stdout, saved_stderr);
+            freeCommand(cmd);
             continue;
         }
+        case CMD_EXTERNAL: {
+            char *path = find_in_path(cmd->argv[0]);
+            if (path) {
+                pid_t pid = fork();
 
-        char *path = find_in_path(cmd.argv[0]);
+                if (pid < 0) {
+                    perror("fork failed");
+                    freeCommand(cmd);
+                    exit(EXIT_FAILURE);
+                } else if (pid == 0) {
+                    int saved_stdout, saved_stderr;
+                    applyRedirects(cmd, &saved_stdout, &saved_stderr);
 
-        if (path) {
-            pid_t pid = fork();
-
-            if (pid < 0) {
-                perror("fork failed");
-                freeCommand(&cmd);
-                exit(EXIT_FAILURE);
-            } else if (pid == 0) {
-                execv(path, cmd.argv);
-                exit(1);
+                    execv(path, (char *const *)cmd->argv);
+                    exit(1);
+                } else {
+                    waitpid(pid, NULL, 0);
+                }
             } else {
-                waitpid(pid, NULL, 0);
+                printf("%s: command not found\n", cmd->argv[0]);
             }
-            freeCommand(&cmd);
+            freeCommand(cmd);
             continue;
         }
-
-        printf("%s: command not found\n", cmd.argv[0]);
-        freeCommand(&cmd);
+        }
     }
-
     return 0;
 }

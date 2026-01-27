@@ -8,17 +8,34 @@
 
 // ============ HELPERS =============
 
-void assert_argc(Command *cmd, int expected) {
-    if (cmd->argc != expected) {
-        printf("FAIL: argc expected: %d, found %d\n", expected, cmd->argc);
+void assert_argc(Line *line, int expected) {
+    // Count excludes the final TOK_EOL
+    int actual = line->count;
+    if (line->count > 0 && line->tokens[line->count - 1]->type == TOK_EOL) {
+        actual--;
+    }
+    if (actual != expected) {
+        printf("FAIL: argc expected: %d, found %d\n", expected, actual);
         assert(0);
     }
 }
 
-void assert_argv(Command *cmd, int index, const char *expected) {
-    if (strcmp(cmd->argv[index], expected) != 0) {
+void assert_argv(Line *line, int index, const char *expected) {
+    fflush(stdout);
+    if (index >= line->count) {
+        printf("FAIL: argv[%d] out of bounds (count=%d)\n", index, line->count);
+        fflush(stdout);
+        assert(0);
+    }
+    if (line->tokens[index]->type != TOK_WORD) {
+        printf("FAIL: argv[%d] not a word token (type=%d)\n", index, line->tokens[index]->type);
+        fflush(stdout);
+        assert(0);
+    }
+    if (strcmp(line->tokens[index]->start, expected) != 0) {
         printf("FAIL: argv[%d] expected '%s', got '%s'\n", index, expected,
-               cmd->argv[index]);
+               line->tokens[index]->start);
+        fflush(stdout);
         assert(0);
     }
 }
@@ -27,99 +44,102 @@ void assert_argv(Command *cmd, int index, const char *expected) {
 
 void test_simple_command() {
     printf("test_simple_command... ");
-    Command cmd;
-    initCommand(&cmd);
+    Line line;
+    initLine(&line);
 
-    assert(scan(&cmd, "echo hello"));
-    assert_argc(&cmd, 2);
-    assert_argv(&cmd, 0, "echo");
-    assert_argv(&cmd, 1, "hello");
+    assert(scan(&line, "echo hello\n"));
+    assert_argc(&line, 2);
+    assert_argv(&line, 0, "echo");
+    assert_argv(&line, 1, "hello");
 
-    freeCommand(&cmd);
+    freeLine(&line);
     printf("OK\n");
 }
 
 void test_consecutive_spaces() {
     printf("test_consecutive_spaces... ");
-    Command cmd;
-    initCommand(&cmd);
+    Line line;
+    initLine(&line);
 
-    assert(scan(&cmd, "echo hello      world"));
-    assert_argc(&cmd, 3);
-    assert_argv(&cmd, 0, "echo");
-    assert_argv(&cmd, 1, "hello");
-    assert_argv(&cmd, 2, "world");
+    assert(scan(&line, "echo hello      world\n"));
+    assert_argc(&line, 3);
+    assert_argv(&line, 0, "echo");
+    assert_argv(&line, 1, "hello");
+    assert_argv(&line, 2, "world");
 
-    freeCommand(&cmd);
+    freeLine(&line);
     printf("OK\n");
 }
 
 void test_simple_quotes() {
     printf("test_simple_quotes... ");
-    Command cmd;
-    initCommand(&cmd);
+    Line line;
+    initLine(&line);
 
-    assert(scan(&cmd, "echo 'hello world'"));
-    assert_argc(&cmd, 2);
-    assert_argv(&cmd, 0, "echo");
-    assert_argv(&cmd, 1, "hello world");
+    assert(scan(&line, "echo 'hello world'\n"));
+    assert_argc(&line, 2);
+    assert_argv(&line, 0, "echo");
+    assert_argv(&line, 1, "hello world");
 
-    freeCommand(&cmd);
+    freeLine(&line);
     printf("OK\n");
 }
 
 void test_empty_quotes() {
     printf("test_empty_quotes... ");
-    Command cmd;
-    initCommand(&cmd);
+    Line line;
+    initLine(&line);
 
-    assert(scan(&cmd, "echo hello''world"));
-    assert_argc(&cmd, 2);
-    assert_argv(&cmd, 0, "echo");
-    assert_argv(&cmd, 1, "helloworld");
+    assert(scan(&line, "echo hello''world\n"));
+    assert_argc(&line, 2);
+    assert_argv(&line, 0, "echo");
+    assert_argv(&line, 1, "helloworld");
 
-    freeCommand(&cmd);
+    freeLine(&line);
     printf("OK\n");
 }
 
 void test_backslashes() {
-    printf("test_backslashes");
-    Command cmd;
-    initCommand(&cmd);
+    printf("test_backslashes... ");
+    Line line;
+    initLine(&line);
 
-    assert(scan(&cmd, "echo three\\ \\ \\ spaces"));
-    // assert_argc(&cmd, 2);
-    assert_argv(&cmd, 0, "echo");
-    assert_argv(&cmd, 1, "three   spaces");
-    printf("Ok\n");
+    assert(scan(&line, "echo three\\ \\ \\ spaces\n"));
+    assert_argc(&line, 2);
+    assert_argv(&line, 0, "echo");
+    assert_argv(&line, 1, "three   spaces");
+
+    freeLine(&line);
+    printf("OK\n");
 }
 
 void test_single_quotes_in_double() {
     printf("test_single_quotes_in_double... ");
-    Command cmd;
-    initCommand(&cmd);
+    Line line;
+    initLine(&line);
 
-    assert(scan(&cmd, "\"exe with \'single quotes\'\""));
-    assert_argc(&cmd, 1);
-    assert_argv(&cmd, 0, "exe with 'single quotes'");
+    assert(scan(&line, "\"exe with 'single quotes'\"\n"));
+    assert_argc(&line, 1);
+    assert_argv(&line, 0, "exe with 'single quotes'");
 
-    freeCommand(&cmd);
+    freeLine(&line);
     printf("OK\n");
 }
 
 void test_double_quotes_with_escaped_single() {
-      printf("test_double_quotes_with_escaped_single... ");
-      Command cmd;
-      initCommand(&cmd);
+    // In bash, \' inside double quotes is NOT an escape - it stays as \'
+    printf("test_double_quotes_with_escaped_single... ");
+    Line line;
+    initLine(&line);
 
-      assert(scan(&cmd, "\"exe with \\'single quotes\\'\" /tmp/dog/f3"));
-      assert_argc(&cmd, 2);
-      assert_argv(&cmd, 0, "exe with 'single quotes'");
-      assert_argv(&cmd, 1, "/tmp/dog/f3");
+    assert(scan(&line, "\"exe with \\'single quotes\\'\" /tmp/dog/f3\n"));
+    assert_argc(&line, 2);
+    assert_argv(&line, 0, "exe with \\'single quotes\\'");
+    assert_argv(&line, 1, "/tmp/dog/f3");
 
-      freeCommand(&cmd);
-      printf("OK\n");
-  }
+    freeLine(&line);
+    printf("OK\n");
+}
 
 // ============ MAIN =============
 

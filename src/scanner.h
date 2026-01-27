@@ -1,20 +1,38 @@
 #ifndef bash_scanner_h
 #define bash_scanner_h
 
-#include <stdbool.h>
-#include <stdlib.h>
-#include <string.h>
+#include "common.h"
+
+typedef enum {
+    TOK_REDIRECT_OUT,
+    TOK_REDIRECT_OUT_APPEND,
+    TOK_REDIRECT_ERR,
+    TOK_REDIRECT_ERR_APPEND,
+    TOK_WORD,
+    TOK_EOL,
+} TokenType;
 
 typedef struct {
-    char **argv;
-    int argc;
+    TokenType type;
+    const char *start;
+    int length;
+} Token;
 
-} Command;
+typedef struct {
+    Token **tokens;
+    int count;
+} Line;
 
-bool scan(Command *cmd, const char *input);
+typedef struct Scanner {
+    const char *current;
+} Scanner;
 
-void initCommand(Command *cmd);
+void initScanner(Scanner *scanner, const char *input);
+Token nextToken(Scanner *scanner);
+Token peekToken(Scanner *scanner);
 
-void freeCommand(Command *cmd);
+bool scan(Line *line, const char *input);
+void initLine(Line *line);
+void freeLine(Line *line);
 
 #endif

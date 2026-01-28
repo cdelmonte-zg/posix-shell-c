@@ -1,5 +1,10 @@
 #include "scanner.h"
 
+bool isRedirect(TokenType type) {
+    return (type == TOK_REDIRECT_OUT || type == TOK_REDIRECT_OUT_APPEND ||
+            type == TOK_REDIRECT_ERR || type == TOK_REDIRECT_ERR_APPEND);
+}
+
 const char *read_until(const char *input, char delim, bool handle_escape,
                        char *buffer, int *buf_len) {
     while (*input != delim && *input != '\0') {
@@ -37,6 +42,12 @@ Token nextToken(Scanner *scanner) {
     }
 
     if (*scanner->current == '\n') {
+        token.type = TOK_EOL;
+        return token;
+    }
+
+    if (*scanner->current == '\0') {
+        token.type = TOK_EOF;
         return token;
     }
 
@@ -119,44 +130,4 @@ Token peekToken(Scanner *scanner) {
     scanner->current = saved;
 
     return token;
-}
-
-bool scan(Line *line, const char *input) {
-    int capacity = 8;
-    line->tokens = malloc(capacity * sizeof(Token *));
-    line->count = 0;
-
-    Scanner scanner;
-    initScanner(&scanner, input);
-
-    for (;;) {
-        Token tok = nextToken(&scanner);
-        Token *token = malloc(sizeof(Token));
-        *token = tok;
-
-        line->tokens[line->count] = token;
-        line->count++;
-
-        if (token->type == TOK_EOL) {
-            break;
-        }
-    }
-
-    line->tokens[line->count] = NULL;
-    return true;
-}
-
-void initLine(Line *line) {
-    line->tokens = NULL;
-    line->count = 0;
-}
-
-void freeLine(Line *line) {
-    for (int i = 0; i < line->count; i++) {
-        free((char *)line->tokens[i]->start);
-        free(line->tokens[i]);
-    }
-    free(line->tokens);
-    line->tokens = NULL;
-    line->count = 0;
 }

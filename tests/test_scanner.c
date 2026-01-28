@@ -8,33 +8,22 @@
 
 // ============ HELPERS =============
 
-void assert_argc(Line *line, int expected) {
-    // Count excludes the final TOK_EOL
-    int actual = line->count;
-    if (line->count > 0 && line->tokens[line->count - 1]->type == TOK_EOL) {
-        actual--;
+static void assert_token_word(Token tok, const char *expected) {
+    if (tok.type != TOK_WORD) {
+        printf("FAIL: expected TOK_WORD, got type=%d\n", tok.type);
+        fflush(stdout);
+        assert(0);
     }
-    if (actual != expected) {
-        printf("FAIL: argc expected: %d, found %d\n", expected, actual);
+    if (strcmp(tok.start, expected) != 0) {
+        printf("FAIL: expected '%s', got '%s'\n", expected, tok.start);
+        fflush(stdout);
         assert(0);
     }
 }
 
-void assert_argv(Line *line, int index, const char *expected) {
-    fflush(stdout);
-    if (index >= line->count) {
-        printf("FAIL: argv[%d] out of bounds (count=%d)\n", index, line->count);
-        fflush(stdout);
-        assert(0);
-    }
-    if (line->tokens[index]->type != TOK_WORD) {
-        printf("FAIL: argv[%d] not a word token (type=%d)\n", index, line->tokens[index]->type);
-        fflush(stdout);
-        assert(0);
-    }
-    if (strcmp(line->tokens[index]->start, expected) != 0) {
-        printf("FAIL: argv[%d] expected '%s', got '%s'\n", index, expected,
-               line->tokens[index]->start);
+static void assert_token_eol(Token tok) {
+    if (tok.type != TOK_EOL) {
+        printf("FAIL: expected TOK_EOL, got type=%d\n", tok.type);
         fflush(stdout);
         assert(0);
     }
@@ -44,100 +33,209 @@ void assert_argv(Line *line, int index, const char *expected) {
 
 void test_simple_command() {
     printf("test_simple_command... ");
-    Line line;
-    initLine(&line);
+    Scanner scanner;
+    initScanner(&scanner, "echo hello\n");
 
-    assert(scan(&line, "echo hello\n"));
-    assert_argc(&line, 2);
-    assert_argv(&line, 0, "echo");
-    assert_argv(&line, 1, "hello");
+    Token tok = nextToken(&scanner);
+    assert_token_word(tok, "echo");
+    free((char *)tok.start);
 
-    freeLine(&line);
+    tok = nextToken(&scanner);
+    assert_token_word(tok, "hello");
+    free((char *)tok.start);
+
+    tok = nextToken(&scanner);
+    assert_token_eol(tok);
+
     printf("OK\n");
 }
 
 void test_consecutive_spaces() {
     printf("test_consecutive_spaces... ");
-    Line line;
-    initLine(&line);
+    Scanner scanner;
+    initScanner(&scanner, "echo hello      world\n");
 
-    assert(scan(&line, "echo hello      world\n"));
-    assert_argc(&line, 3);
-    assert_argv(&line, 0, "echo");
-    assert_argv(&line, 1, "hello");
-    assert_argv(&line, 2, "world");
+    Token tok = nextToken(&scanner);
+    assert_token_word(tok, "echo");
+    free((char *)tok.start);
 
-    freeLine(&line);
+    tok = nextToken(&scanner);
+    assert_token_word(tok, "hello");
+    free((char *)tok.start);
+
+    tok = nextToken(&scanner);
+    assert_token_word(tok, "world");
+    free((char *)tok.start);
+
+    tok = nextToken(&scanner);
+    assert_token_eol(tok);
+
     printf("OK\n");
 }
 
 void test_simple_quotes() {
     printf("test_simple_quotes... ");
-    Line line;
-    initLine(&line);
+    Scanner scanner;
+    initScanner(&scanner, "echo 'hello world'\n");
 
-    assert(scan(&line, "echo 'hello world'\n"));
-    assert_argc(&line, 2);
-    assert_argv(&line, 0, "echo");
-    assert_argv(&line, 1, "hello world");
+    Token tok = nextToken(&scanner);
+    assert_token_word(tok, "echo");
+    free((char *)tok.start);
 
-    freeLine(&line);
+    tok = nextToken(&scanner);
+    assert_token_word(tok, "hello world");
+    free((char *)tok.start);
+
+    tok = nextToken(&scanner);
+    assert_token_eol(tok);
+
     printf("OK\n");
 }
 
 void test_empty_quotes() {
     printf("test_empty_quotes... ");
-    Line line;
-    initLine(&line);
+    Scanner scanner;
+    initScanner(&scanner, "echo hello''world\n");
 
-    assert(scan(&line, "echo hello''world\n"));
-    assert_argc(&line, 2);
-    assert_argv(&line, 0, "echo");
-    assert_argv(&line, 1, "helloworld");
+    Token tok = nextToken(&scanner);
+    assert_token_word(tok, "echo");
+    free((char *)tok.start);
 
-    freeLine(&line);
+    tok = nextToken(&scanner);
+    assert_token_word(tok, "helloworld");
+    free((char *)tok.start);
+
+    tok = nextToken(&scanner);
+    assert_token_eol(tok);
+
     printf("OK\n");
 }
 
 void test_backslashes() {
     printf("test_backslashes... ");
-    Line line;
-    initLine(&line);
+    Scanner scanner;
+    initScanner(&scanner, "echo three\\ \\ \\ spaces\n");
 
-    assert(scan(&line, "echo three\\ \\ \\ spaces\n"));
-    assert_argc(&line, 2);
-    assert_argv(&line, 0, "echo");
-    assert_argv(&line, 1, "three   spaces");
+    Token tok = nextToken(&scanner);
+    assert_token_word(tok, "echo");
+    free((char *)tok.start);
 
-    freeLine(&line);
+    tok = nextToken(&scanner);
+    assert_token_word(tok, "three   spaces");
+    free((char *)tok.start);
+
+    tok = nextToken(&scanner);
+    assert_token_eol(tok);
+
     printf("OK\n");
 }
 
 void test_single_quotes_in_double() {
     printf("test_single_quotes_in_double... ");
-    Line line;
-    initLine(&line);
+    Scanner scanner;
+    initScanner(&scanner, "\"exe with 'single quotes'\"\n");
 
-    assert(scan(&line, "\"exe with 'single quotes'\"\n"));
-    assert_argc(&line, 1);
-    assert_argv(&line, 0, "exe with 'single quotes'");
+    Token tok = nextToken(&scanner);
+    assert_token_word(tok, "exe with 'single quotes'");
+    free((char *)tok.start);
 
-    freeLine(&line);
+    tok = nextToken(&scanner);
+    assert_token_eol(tok);
+
     printf("OK\n");
 }
 
 void test_double_quotes_with_escaped_single() {
     // In bash, \' inside double quotes is NOT an escape - it stays as \'
     printf("test_double_quotes_with_escaped_single... ");
-    Line line;
-    initLine(&line);
+    Scanner scanner;
+    initScanner(&scanner, "\"exe with \\'single quotes\\'\" /tmp/dog/f3\n");
 
-    assert(scan(&line, "\"exe with \\'single quotes\\'\" /tmp/dog/f3\n"));
-    assert_argc(&line, 2);
-    assert_argv(&line, 0, "exe with \\'single quotes\\'");
-    assert_argv(&line, 1, "/tmp/dog/f3");
+    Token tok = nextToken(&scanner);
+    assert_token_word(tok, "exe with \\'single quotes\\'");
+    free((char *)tok.start);
 
-    freeLine(&line);
+    tok = nextToken(&scanner);
+    assert_token_word(tok, "/tmp/dog/f3");
+    free((char *)tok.start);
+
+    tok = nextToken(&scanner);
+    assert_token_eol(tok);
+
+    printf("OK\n");
+}
+
+void test_redirect_stdout() {
+    printf("test_redirect_stdout... ");
+    Scanner scanner;
+    initScanner(&scanner, "echo hello > out.txt\n");
+
+    Token tok = nextToken(&scanner);
+    assert_token_word(tok, "echo");
+    free((char *)tok.start);
+
+    tok = nextToken(&scanner);
+    assert_token_word(tok, "hello");
+    free((char *)tok.start);
+
+    tok = nextToken(&scanner);
+    assert(tok.type == TOK_REDIRECT_OUT);
+
+    tok = nextToken(&scanner);
+    assert_token_word(tok, "out.txt");
+    free((char *)tok.start);
+
+    tok = nextToken(&scanner);
+    assert_token_eol(tok);
+
+    printf("OK\n");
+}
+
+void test_redirect_append() {
+    printf("test_redirect_append... ");
+    Scanner scanner;
+    initScanner(&scanner, "echo hello >> out.txt\n");
+
+    Token tok = nextToken(&scanner);
+    assert_token_word(tok, "echo");
+    free((char *)tok.start);
+
+    tok = nextToken(&scanner);
+    assert_token_word(tok, "hello");
+    free((char *)tok.start);
+
+    tok = nextToken(&scanner);
+    assert(tok.type == TOK_REDIRECT_OUT_APPEND);
+
+    tok = nextToken(&scanner);
+    assert_token_word(tok, "out.txt");
+    free((char *)tok.start);
+
+    tok = nextToken(&scanner);
+    assert_token_eol(tok);
+
+    printf("OK\n");
+}
+
+void test_redirect_stderr() {
+    printf("test_redirect_stderr... ");
+    Scanner scanner;
+    initScanner(&scanner, "cmd 2> err.txt\n");
+
+    Token tok = nextToken(&scanner);
+    assert_token_word(tok, "cmd");
+    free((char *)tok.start);
+
+    tok = nextToken(&scanner);
+    assert(tok.type == TOK_REDIRECT_ERR);
+
+    tok = nextToken(&scanner);
+    assert_token_word(tok, "err.txt");
+    free((char *)tok.start);
+
+    tok = nextToken(&scanner);
+    assert_token_eol(tok);
+
     printf("OK\n");
 }
 
@@ -150,10 +248,12 @@ int main() {
     test_consecutive_spaces();
     test_simple_quotes();
     test_empty_quotes();
-
     test_backslashes();
     test_single_quotes_in_double();
     test_double_quotes_with_escaped_single();
+    test_redirect_stdout();
+    test_redirect_append();
+    test_redirect_stderr();
 
     printf("\nAll tests passed!\n\n");
     return 0;

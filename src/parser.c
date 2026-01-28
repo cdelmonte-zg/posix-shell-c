@@ -1,107 +1,125 @@
 #include "parser.h"
 
-static void parseArgumentsAndRedirects(Command *cmd, Scanner *scanner,
-                                       Token *first) {
-    cmd->argv = malloc(8 * sizeof(char *));
-    cmd->redirects = malloc(4 * sizeof(Redirect *));
-
-    if (first != NULL) {
-        cmd->argv[cmd->argc++] = first->start;
+static void parseRedirects(ASTNode *node, Scanner *scanner, TokenType type) {
+    if (node->redirects == NULL) {
+        node->redirects = malloc(4 * sizeof(Redirect *));
     }
 
+    Redirect *redir = malloc(sizeof(Redirect));
+    redir->append =
+        (type == TOK_REDIRECT_OUT_APPEND || type == TOK_REDIRECT_ERR_APPEND);
+
+    redir->fd = (type == TOK_REDIRECT_ERR || type == TOK_REDIRECT_ERR_APPEND)
+                    ? REDIRECT_STDERR
+                    : REDIRECT_STDOUT;
+
     Token tok = nextToken(scanner);
-    while (tok.type != TOK_EOL) {
-        if (tok.type == TOK_WORD) {
-            cmd->argv[cmd->argc++] = tok.start;
-        } else if (tok.type == TOK_REDIRECT_OUT ||
-                   tok.type == TOK_REDIRECT_OUT_APPEND ||
-                   tok.type == TOK_REDIRECT_ERR ||
-                   tok.type == TOK_REDIRECT_ERR_APPEND) {
+    redir->filename = tok.start;
 
-            Redirect *redir = malloc(sizeof(Redirect));
+    node->redirects[node->redirects_count++] = redir;
+}
 
-            redir->append = (tok.type == TOK_REDIRECT_OUT_APPEND ||
-                             tok.type == TOK_REDIRECT_ERR_APPEND);
+CommandType resolveCommandType(const char *start) {
+    if (strcmp(start, BUILTIN_EXIT) == 0) {
+        return CMD_BUILTIN_EXIT;
+    }
 
-            redir->type = (tok.type == TOK_REDIRECT_ERR ||
-                           tok.type == TOK_REDIRECT_ERR_APPEND)
-                              ? REDIRECT_ERR
-                              : REDIRECT_STD;
+    if (strcmp(start, BUILTIN_TYPE) == 0) {
+        return CMD_BUILTIN_TYPE;
+    }
 
-            tok = nextToken(scanner);
+    if (strcmp(start, BUILTIN_ECHO) == 0) {
+        return CMD_BUILTIN_ECHO;
+    }
 
-            redir->filename = tok.start;
+    return CMD_EXTERNAL;
+}
 
-            cmd->redirects[cmd->redirects_count++] = redir;
+ASTNode *parseSimpleCommand(Scanner *scanner) {
+
+    ASTNode *node = malloc(sizeof(ASTNode));
+    initASTNode(node, NODE_COMMAND);
+    node->cmd.argv = malloc(8 * sizeof(char *));
+
+    bool commandFound = false;
+
+    Token tok = nextToken(scanner);
+    while (tok.type != TOK_EOL && tok.type != TOK_EOF) {
+        if (isRedirect(tok.type)) {
+            parseRedirects(node, scanner, tok.type);
+        } else if (tok.type == TOK_WORD) {
+            if (!commandFound) {
+                commandFound = true;
+                node->cmd.type = resolveCommandType(tok.start);
+
+                if (node->cmd.type == CMD_EXTERNAL) {
+                    node->cmd.argv[node->cmd.argc++] = tok.start;
+                } else {
+                    free((char *)tok.start);
+                }
+            } else {
+                node->cmd.argv[node->cmd.argc++] = tok.start;
+            }
         }
 
         tok = nextToken(scanner);
     }
-    cmd->argv[cmd->argc] = NULL;
+
+    if (tok.type == TOK_EOF) {
+        node->incomplete = true;
+    }
+
+    node->cmd.argv[node->cmd.argc] = NULL;
+    return node;
 }
 
-Command *parse(const char *input) {
+ASTNode *parse(const char *input) {
     Scanner scanner;
     initScanner(&scanner, input);
 
-    Command *cmd = malloc(sizeof(Command));
-    initCommand(cmd);
-
-    Token tok = nextToken(&scanner);
-
-    if (tok.type != TOK_WORD) {
-        return cmd;
-    }
-
-    if (strcmp(tok.start, "exit") == 0) {
-        cmd->type = CMD_EXIT;
-        parseArgumentsAndRedirects(cmd, &scanner, NULL);
-        return cmd;
-    }
-
-    if (strcmp(tok.start, "type") == 0) {
-        cmd->type = CMD_TYPE;
-        parseArgumentsAndRedirects(cmd, &scanner, NULL);
-        return cmd;
-    }
-
-    if (strcmp(tok.start, "echo") == 0) {
-        cmd->type = CMD_ECHO;
-        parseArgumentsAndRedirects(cmd, &scanner, NULL);
-        return cmd;
-    }
-
-    cmd->type = CMD_EXTERNAL;
-    parseArgumentsAndRedirects(cmd, &scanner, &tok);
-    return cmd;
+    return parseSimpleCommand(&scanner);
 }
 
-void initCommand(Command *cmd) {
-    cmd->type = CMD_NONE;
-    cmd->redirects = NULL;
-    cmd->argv = NULL;
-    cmd->redirects_count = 0;
-    cmd->argc = 0;
+void initASTNode(ASTNode *node, NodeType type) {
+    node->type = type;
+
+    if (type == NODE_COMMAND) {
+        node->cmd.type = CMD_NONE;
+        node->cmd.argc = 0;
+        node->cmd.argv = NULL;
+    } else {
+        node->binary.left = NULL;
+        node->binary.right = NULL;
+    }
+
+    node->redirects = NULL;
+    node->redirects_count = 0;
+    node->incomplete = false;
 }
 
-void freeCommand(Command *cmd) {
-    if (cmd == NULL)
+void freeASTNode(ASTNode *node) {
+    if (node == NULL)
         return;
 
-    if (cmd->argv) {
-        for (int i = 0; i < cmd->argc; i++) {
-            free((char *)cmd->argv[i]);
+    if (node->type == NODE_COMMAND) {
+        if (node->cmd.argv) {
+            for (int i = 0; i < node->cmd.argc; i++) {
+                free((char *)node->cmd.argv[i]);
+            }
+            free(node->cmd.argv);
         }
-        free(cmd->argv);
+    } else {
+        freeASTNode(node->binary.left);
+        freeASTNode(node->binary.right);
     }
 
-    if (cmd->redirects != NULL) {
-        for (int i = 0; i < cmd->redirects_count; i++) {
-            free((char *)cmd->redirects[i]->filename);
-            free(cmd->redirects[i]);
+    if (node->redirects != NULL) {
+        for (int i = 0; i < node->redirects_count; i++) {
+            free((char *)node->redirects[i]->filename);
+            free(node->redirects[i]);
         }
-        free(cmd->redirects);
+        free(node->redirects);
     }
 
-    free(cmd);
+    free(node);
 }

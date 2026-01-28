@@ -10,6 +10,7 @@ typedef enum {
     TOK_REDIRECT_ERR_APPEND,
     TOK_WORD,
     TOK_EOL,
+    TOK_EOF,
 } TokenType;
 
 typedef struct {
@@ -17,11 +18,6 @@ typedef struct {
     const char *start;
     int length;
 } Token;
-
-typedef struct {
-    Token **tokens;
-    int count;
-} Line;
 
 typedef struct Scanner {
     const char *current;
@@ -31,8 +27,6 @@ void initScanner(Scanner *scanner, const char *input);
 Token nextToken(Scanner *scanner);
 Token peekToken(Scanner *scanner);
 
-bool scan(Line *line, const char *input);
-void initLine(Line *line);
-void freeLine(Line *line);
+bool isRedirect(TokenType type);
 
 #endif

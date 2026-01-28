@@ -8,127 +8,184 @@
 void test_echo_simple() {
     printf("test_echo_simple... ");
 
-    Command *cmd = parse("echo hello world\n");
+    ASTNode *node = parse("echo hello world\n");
 
-    assert(cmd->type == CMD_ECHO);
-    assert(cmd->argc == 2);
-    assert(strcmp(cmd->argv[0], "hello") == 0);
-    assert(strcmp(cmd->argv[1], "world") == 0);
-    assert(cmd->argv[2] == NULL);
-    assert(cmd->redirects_count == 0);
+    assert(node->cmd.type == CMD_BUILTIN_ECHO);
+    assert(node->cmd.argc == 2);
+    assert(strcmp(node->cmd.argv[0], "hello") == 0);
+    assert(strcmp(node->cmd.argv[1], "world") == 0);
+    assert(node->cmd.argv[2] == NULL);
+    assert(node->redirects_count == 0);
 
-    freeCommand(cmd);
+    freeASTNode(node);
     printf("OK\n");
 }
 
 void test_exit_no_arg() {
     printf("test_exit_no_arg... ");
 
-    Command *cmd = parse("exit\n");
+    ASTNode *node = parse("exit\n");
 
-    assert(cmd->type == CMD_EXIT);
-    assert(cmd->argc == 0);
+    assert(node->cmd.type == CMD_BUILTIN_EXIT);
+    assert(node->cmd.argc == 0);
 
-    freeCommand(cmd);
+    freeASTNode(node);
     printf("OK\n");
 }
 
 void test_exit_with_code() {
     printf("test_exit_with_code... ");
 
-    Command *cmd = parse("exit 42\n");
+    ASTNode *node = parse("exit 42\n");
 
-    assert(cmd->type == CMD_EXIT);
-    assert(cmd->argc == 1);
-    assert(strcmp(cmd->argv[0], "42") == 0);
+    assert(node->cmd.type == CMD_BUILTIN_EXIT);
+    assert(node->cmd.argc == 1);
+    assert(strcmp(node->cmd.argv[0], "42") == 0);
 
-    freeCommand(cmd);
+    freeASTNode(node);
     printf("OK\n");
 }
 
 void test_type() {
     printf("test_type... ");
 
-    Command *cmd = parse("type echo exit\n");
+    ASTNode *node = parse("type echo exit\n");
 
-    assert(cmd->type == CMD_TYPE);
-    assert(cmd->argc == 2);
-    assert(strcmp(cmd->argv[0], "echo") == 0);
-    assert(strcmp(cmd->argv[1], "exit") == 0);
+    assert(node->cmd.type == CMD_BUILTIN_TYPE);
+    assert(node->cmd.argc == 2);
+    assert(strcmp(node->cmd.argv[0], "echo") == 0);
+    assert(strcmp(node->cmd.argv[1], "exit") == 0);
 
-    freeCommand(cmd);
+    freeASTNode(node);
     printf("OK\n");
 }
 
 void test_external() {
     printf("test_external... ");
 
-    Command *cmd = parse("ls -la /tmp\n");
+    ASTNode *node = parse("ls -la /tmp\n");
 
-    assert(cmd->type == CMD_EXTERNAL);
-    assert(cmd->argc == 3);
-    assert(strcmp(cmd->argv[0], "ls") == 0);
-    assert(strcmp(cmd->argv[1], "-la") == 0);
-    assert(strcmp(cmd->argv[2], "/tmp") == 0);
+    assert(node->cmd.type == CMD_EXTERNAL);
+    assert(node->cmd.argc == 3);
+    assert(strcmp(node->cmd.argv[0], "ls") == 0);
+    assert(strcmp(node->cmd.argv[1], "-la") == 0);
+    assert(strcmp(node->cmd.argv[2], "/tmp") == 0);
 
-    freeCommand(cmd);
+    freeASTNode(node);
     printf("OK\n");
 }
 
 void test_redirect_stdout() {
     printf("test_redirect_stdout... ");
 
-    Command *cmd = parse("echo hello > out.txt\n");
+    ASTNode *node = parse("echo hello > out.txt\n");
 
-    assert(cmd->type == CMD_ECHO);
-    assert(cmd->argc == 1);
-    assert(strcmp(cmd->argv[0], "hello") == 0);
-    assert(cmd->redirects_count == 1);
-    assert(cmd->redirects[0]->type == REDIRECT_STD);
-    assert(cmd->redirects[0]->append == false);
-    assert(strcmp(cmd->redirects[0]->filename, "out.txt") == 0);
+    assert(node->cmd.type == CMD_BUILTIN_ECHO);
+    assert(node->cmd.argc == 1);
+    assert(strcmp(node->cmd.argv[0], "hello") == 0);
+    assert(node->redirects_count == 1);
+    assert(node->redirects[0]->fd == REDIRECT_STDOUT);
+    assert(node->redirects[0]->append == false);
+    assert(strcmp(node->redirects[0]->filename, "out.txt") == 0);
 
-    freeCommand(cmd);
+    freeASTNode(node);
     printf("OK\n");
 }
 
 void test_redirect_append() {
     printf("test_redirect_append... ");
 
-    Command *cmd = parse("echo hello >> out.txt\n");
+    ASTNode *node = parse("echo hello >> out.txt\n");
 
-    assert(cmd->type == CMD_ECHO);
-    assert(cmd->redirects_count == 1);
-    assert(cmd->redirects[0]->type == REDIRECT_STD);
-    assert(cmd->redirects[0]->append == true);
+    assert(node->cmd.type == CMD_BUILTIN_ECHO);
+    assert(node->redirects_count == 1);
+    assert(node->redirects[0]->fd == REDIRECT_STDOUT);
+    assert(node->redirects[0]->append == true);
 
-    freeCommand(cmd);
+    freeASTNode(node);
     printf("OK\n");
 }
 
 void test_redirect_stderr() {
     printf("test_redirect_stderr... ");
 
-    Command *cmd = parse("echo hello 2> err.txt\n");
+    ASTNode *node = parse("echo hello 2> err.txt\n");
 
-    assert(cmd->type == CMD_ECHO);
-    assert(cmd->redirects_count == 1);
-    assert(cmd->redirects[0]->type == REDIRECT_ERR);
-    assert(cmd->redirects[0]->append == false);
+    assert(node->cmd.type == CMD_BUILTIN_ECHO);
+    assert(node->redirects_count == 1);
+    assert(node->redirects[0]->fd == REDIRECT_STDERR);
+    assert(node->redirects[0]->append == false);
 
-    freeCommand(cmd);
+    freeASTNode(node);
+    printf("OK\n");
+}
+
+void test_redirect_before_command() {
+    printf("test_redirect_before_command... ");
+
+    ASTNode *node = parse("> out.txt echo hello\n");
+
+    assert(node->cmd.type == CMD_BUILTIN_ECHO);
+    assert(node->cmd.argc == 1);
+    assert(strcmp(node->cmd.argv[0], "hello") == 0);
+    assert(node->redirects_count == 1);
+    assert(node->redirects[0]->fd == REDIRECT_STDOUT);
+    assert(strcmp(node->redirects[0]->filename, "out.txt") == 0);
+
+    freeASTNode(node);
+    printf("OK\n");
+}
+
+void test_redirect_only() {
+    printf("test_redirect_only... ");
+
+    ASTNode *node = parse("> out.txt\n");
+
+    assert(node->cmd.type == CMD_NONE);
+    assert(node->cmd.argc == 0);
+    assert(node->redirects_count == 1);
+    assert(node->redirects[0]->fd == REDIRECT_STDOUT);
+    assert(strcmp(node->redirects[0]->filename, "out.txt") == 0);
+
+    freeASTNode(node);
+    printf("OK\n");
+}
+
+void test_incomplete_input() {
+    printf("test_incomplete_input... ");
+
+    ASTNode *node = parse("echo hel");  // no \n
+
+    assert(node->cmd.type == CMD_BUILTIN_ECHO);
+    assert(node->cmd.argc == 1);
+    assert(strcmp(node->cmd.argv[0], "hel") == 0);
+    assert(node->incomplete == true);
+
+    freeASTNode(node);
+    printf("OK\n");
+}
+
+void test_complete_input() {
+    printf("test_complete_input... ");
+
+    ASTNode *node = parse("echo hello\n");  // with \n
+
+    assert(node->cmd.type == CMD_BUILTIN_ECHO);
+    assert(node->incomplete == false);
+
+    freeASTNode(node);
     printf("OK\n");
 }
 
 void test_empty_line() {
     printf("test_empty_line... ");
 
-    Command *cmd = parse("\n");
+    ASTNode *node = parse("\n");
 
-    assert(cmd->type == CMD_NONE);
-    assert(cmd->argc == 0);
+    assert(node->cmd.type == CMD_NONE);
+    assert(node->cmd.argc == 0);
 
-    freeCommand(cmd);
+    freeASTNode(node);
     printf("OK\n");
 }
 
@@ -143,6 +200,10 @@ int main() {
     test_redirect_stdout();
     test_redirect_append();
     test_redirect_stderr();
+    test_redirect_before_command();
+    test_redirect_only();
+    test_incomplete_input();
+    test_complete_input();
     test_empty_line();
 
     printf("\nAll tests passed!\n\n");

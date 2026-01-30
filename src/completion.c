@@ -1,6 +1,10 @@
 #include "completion.h"
 #include "parser.h"
 #include "scanner.h"
+#include <dirent.h>
+#include <stdlib.h>
+#include <unistd.h>
+#include <stdio.h>
 
 static const char *builtins[] = {
     BUILTIN_ECHO,
@@ -8,6 +12,67 @@ static const char *builtins[] = {
     BUILTIN_TYPE,
     NULL,
 };
+
+static const char **cachedCommands = NULL;
+static int cachedCount = 0;
+
+void buildCachedCommands() {
+
+    if (cachedCommands != NULL) {
+        return;
+    }
+
+    cachedCommands = malloc(2056 * sizeof(char *));
+
+    for (int i = 0; builtins[i] != NULL; i++) {
+        cachedCommands[cachedCount++] = builtins[i];
+    }
+
+    char *env_vars_path = getenv("PATH");
+    if (env_vars_path == NULL) {
+        return;
+    }
+
+    char *path_copy = strdup(env_vars_path);
+    char *dir = strtok(path_copy, ":");
+
+    while (dir != NULL) {
+        DIR *d = opendir(dir);
+
+        if (d != NULL) {
+            struct dirent *entry;
+
+            while ((entry = readdir(d)) != NULL) {
+                if (entry->d_name[0] == '.') {
+                    continue;
+                }
+
+                static char fullpath[1024];
+                snprintf(fullpath, sizeof(fullpath), "%s/%s", dir,
+                         entry->d_name);
+
+                if ((access(fullpath, X_OK)) == 0) {
+                    bool dup = false;
+                    for (int i = 0; i < cachedCount; i++) {
+                        if (strcmp(entry->d_name, cachedCommands[i]) == 0) {
+                            dup = true;
+                            break;
+                        }
+                    }
+
+                    if (!dup) {
+                        cachedCommands[cachedCount++] = strdup(entry->d_name);
+                    }
+                }
+            }
+            closedir(d);
+        }
+        
+        dir = strtok(NULL, ":");
+    }
+
+    free(path_copy);
+}
 
 CompletionInfo getCompletionInfo(const char *input) {
     CompletionInfo completionInfo;
@@ -57,13 +122,16 @@ CompletionInfo getCompletionInfo(const char *input) {
 }
 
 CompletionResult completeCommand(const char *prefix, int prefix_len) {
+    buildCachedCommands();
+
     CompletionResult result;
     result.count = 0;
-    result.matches = malloc(16 * sizeof(char *));
+    result.matches = malloc(
+        16 * sizeof(char *));
 
-    for (int i = 0; builtins[i] != NULL; i++) {
-        if (strncmp(builtins[i], prefix, prefix_len) == 0) {
-            result.matches[result.count++] = builtins[i];
+    for (int i = 0; i < cachedCount; i++) {
+        if (strncmp(cachedCommands[i], prefix, prefix_len) == 0) {
+            result.matches[result.count++] = cachedCommands[i];
         }
     }
 

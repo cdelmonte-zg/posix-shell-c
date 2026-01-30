@@ -9,7 +9,6 @@
 typedef enum {
     REDIRECT_STDOUT,
     REDIRECT_STDERR,
-
 } RedirectFd;
 
 typedef struct {

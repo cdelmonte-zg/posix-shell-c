@@ -15,6 +15,7 @@ static const char *builtins[] = {
 
 static const char **cachedCommands = NULL;
 static int cachedCount = 0;
+static int cachedCapacity = 0;
 
 void buildCachedCommands() {
 
@@ -22,7 +23,8 @@ void buildCachedCommands() {
         return;
     }
 
-    cachedCommands = malloc(2056 * sizeof(char *));
+    cachedCapacity = 4096;
+    cachedCommands = malloc(cachedCapacity * sizeof(char *));
 
     for (int i = 0; builtins[i] != NULL; i++) {
         cachedCommands[cachedCount++] = builtins[i];
@@ -61,6 +63,10 @@ void buildCachedCommands() {
                     }
 
                     if (!dup) {
+                        if (cachedCount >= cachedCapacity) {
+                            cachedCapacity *= 2;
+                            cachedCommands = realloc(cachedCommands, cachedCapacity * sizeof(char *));
+                        }
                         cachedCommands[cachedCount++] = strdup(entry->d_name);
                     }
                 }
@@ -126,8 +132,7 @@ CompletionResult completeCommand(const char *prefix, int prefix_len) {
 
     CompletionResult result;
     result.count = 0;
-    result.matches = malloc(
-        16 * sizeof(char *));
+    result.matches = malloc(cachedCount * sizeof(char *));
 
     for (int i = 0; i < cachedCount; i++) {
         if (strncmp(cachedCommands[i], prefix, prefix_len) == 0) {

@@ -11,30 +11,50 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+static CompletionResult currentResult;
+static int currentIndex;
+
+static char *commandGenerator(const char *text, int state) {
+    if (state == 0) {
+        currentResult = completeCommand(text, strlen(text));
+        currentIndex = 0;
+    }
+
+    if (currentIndex < currentResult.count) {
+        return strdup(currentResult.matches[currentIndex++]);
+    }
+
+    freeCompletionResult(&currentResult);
+    return NULL;
+}
+
 static char **shellCompletion(const char *text, int start, int end) {
     rl_attempted_completion_over = 1;
 
     char *buffer = strndup(rl_line_buffer, rl_point);
     CompletionInfo info = getCompletionInfo(buffer);
-
-    char **matches = NULL;
-
-    if (info.context == COMPLETE_COMMAND) {
-        CompletionResult result = completeCommand(text, strlen(text));
-
-        if (result.count > 0) {
-            matches = malloc((result.count + 1) * sizeof(char *));
-            for (int i = 0; i < result.count; i++) {
-                matches[i] = strdup(result.matches[i]);
-            }
-            matches[result.count] = NULL;
-        }
-        freeCompletionResult(&result);
-    }
-
     free(buffer);
 
-    return matches;
+    if (info.context == COMPLETE_COMMAND) {
+        return rl_completion_matches(text, commandGenerator);
+    }
+
+    return NULL;
+}
+
+static void displayMatches(char **matches, int num_matches,
+                           int max_length) {
+    printf("\n");
+    for (int i = 1; i <= num_matches; i++) {
+        if (i > 1) {
+            printf("  ");
+        }
+        printf("%s", matches[i]);
+    }
+    printf("\n");
+
+    rl_on_new_line();
+    rl_redisplay();
 }
 
 static void applyRedirects(ASTNode *node, int *saved_stdout,
@@ -105,6 +125,7 @@ static char *find_in_path(const char *cmd) {
 
 int main(int argc, char *argv[]) {
     rl_attempted_completion_function = shellCompletion;
+    rl_completion_display_matches_hook = displayMatches;
 
     while (1) {
         char *input = readline("$ ");
@@ -121,83 +142,83 @@ int main(int argc, char *argv[]) {
         ASTNode *node = parse(line);
 
         switch (node->cmd.type) {
-            case CMD_NONE:
-                break;
+        case CMD_NONE:
+            break;
 
-            case CMD_BUILTIN_EXIT: {
-                int code = (node->cmd.argc > 0) ? atoi(node->cmd.argv[0]) : 0;
-                freeASTNode(node);
-                free(line);
-                free(input);
-                exit(code);
-            }
+        case CMD_BUILTIN_EXIT: {
+            int code = (node->cmd.argc > 0) ? atoi(node->cmd.argv[0]) : 0;
+            freeASTNode(node);
+            free(line);
+            free(input);
+            exit(code);
+        }
 
-            case CMD_BUILTIN_ECHO: {
-                int saved_stdout, saved_stderr;
-                applyRedirects(node, &saved_stdout, &saved_stderr);
+        case CMD_BUILTIN_ECHO: {
+            int saved_stdout, saved_stderr;
+            applyRedirects(node, &saved_stdout, &saved_stderr);
 
-                for (int i = 0; i < node->cmd.argc; i++) {
-                    if (i > 0) {
-                        printf(" ");
-                    }
-                    printf("%s", node->cmd.argv[i]);
+            for (int i = 0; i < node->cmd.argc; i++) {
+                if (i > 0) {
+                    printf(" ");
                 }
-                printf("\n");
-
-                restoreRedirects(saved_stdout, saved_stderr);
-                break;
+                printf("%s", node->cmd.argv[i]);
             }
+            printf("\n");
 
-            case CMD_BUILTIN_TYPE: {
-                int saved_stdout, saved_stderr;
-                applyRedirects(node, &saved_stdout, &saved_stderr);
+            restoreRedirects(saved_stdout, saved_stderr);
+            break;
+        }
 
-                for (int i = 0; i < node->cmd.argc; i++) {
-                    if (strcmp(node->cmd.argv[i], BUILTIN_ECHO) == 0 ||
-                        strcmp(node->cmd.argv[i], BUILTIN_TYPE) == 0 ||
-                        strcmp(node->cmd.argv[i], BUILTIN_EXIT) == 0) {
-                        printf("%s is a shell builtin\n", node->cmd.argv[i]);
-                    } else {
-                        char *path = find_in_path(node->cmd.argv[i]);
+        case CMD_BUILTIN_TYPE: {
+            int saved_stdout, saved_stderr;
+            applyRedirects(node, &saved_stdout, &saved_stderr);
 
-                        if (path) {
-                            printf("%s is %s\n", node->cmd.argv[i], path);
-                        } else {
-                            printf("%s: not found\n", node->cmd.argv[i]);
-                        }
-                    }
-                }
-
-                restoreRedirects(saved_stdout, saved_stderr);
-                break;
-            }
-
-            case CMD_EXTERNAL: {
-                char *path = find_in_path(node->cmd.argv[0]);
-                if (path) {
-                    pid_t pid = fork();
-
-                    if (pid < 0) {
-                        perror("fork failed");
-                        freeASTNode(node);
-                        free(line);
-                        free(input);
-                        exit(EXIT_FAILURE);
-                    } else if (pid == 0) {
-                        int saved_stdout, saved_stderr;
-                        applyRedirects(node, &saved_stdout, &saved_stderr);
-
-                        execv(path, (char *const *)node->cmd.argv);
-                        exit(1);
-                    } else {
-                        waitpid(pid, NULL, 0);
-                    }
+            for (int i = 0; i < node->cmd.argc; i++) {
+                if (strcmp(node->cmd.argv[i], BUILTIN_ECHO) == 0 ||
+                    strcmp(node->cmd.argv[i], BUILTIN_TYPE) == 0 ||
+                    strcmp(node->cmd.argv[i], BUILTIN_EXIT) == 0) {
+                    printf("%s is a shell builtin\n", node->cmd.argv[i]);
                 } else {
-                    printf("%s: command not found\n", node->cmd.argv[0]);
+                    char *path = find_in_path(node->cmd.argv[i]);
+
+                    if (path) {
+                        printf("%s is %s\n", node->cmd.argv[i], path);
+                    } else {
+                        printf("%s: not found\n", node->cmd.argv[i]);
+                    }
                 }
-                break;
             }
+
+            restoreRedirects(saved_stdout, saved_stderr);
+            break;
+        }
+
+        case CMD_EXTERNAL: {
+            char *path = find_in_path(node->cmd.argv[0]);
+            if (path) {
+                pid_t pid = fork();
+
+                if (pid < 0) {
+                    perror("fork failed");
+                    freeASTNode(node);
+                    free(line);
+                    free(input);
+                    exit(EXIT_FAILURE);
+                } else if (pid == 0) {
+                    int saved_stdout, saved_stderr;
+                    applyRedirects(node, &saved_stdout, &saved_stderr);
+
+                    execv(path, (char *const *)node->cmd.argv);
+                    exit(1);
+                } else {
+                    waitpid(pid, NULL, 0);
                 }
+            } else {
+                printf("%s: command not found\n", node->cmd.argv[0]);
+            }
+            break;
+        }
+        }
 
         freeASTNode(node);
         free(line);

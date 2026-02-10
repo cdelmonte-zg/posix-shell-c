@@ -134,6 +134,11 @@ static int execCommand(ASTNode *node) {
         return EXIT_REQUESTED;
     }
 
+    case CMD_BUILTIN_HISTORY: {
+        // to be done
+        break;
+    }
+
     case CMD_BUILTIN_ECHO: {
         int saved_stdout, saved_stderr;
         applyRedirects(node, &saved_stdout, &saved_stderr);
@@ -157,6 +162,7 @@ static int execCommand(ASTNode *node) {
         for (int i = 0; i < node->cmd.argc; i++) {
             if (strcmp(node->cmd.argv[i], BUILTIN_ECHO) == 0 ||
                 strcmp(node->cmd.argv[i], BUILTIN_TYPE) == 0 ||
+                strcmp(node->cmd.argv[i], BUILTIN_HISTORY) == 0 ||
                 strcmp(node->cmd.argv[i], BUILTIN_EXIT) == 0) {
                 printf("%s is a shell builtin\n", node->cmd.argv[i]);
             } else {

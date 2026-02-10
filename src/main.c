@@ -135,7 +135,15 @@ static int execCommand(ASTNode *node) {
     }
 
     case CMD_BUILTIN_HISTORY: {
-        // to be done
+        HISTORY_STATE *hist_state = history_get_history_state();
+        HIST_ENTRY **hist_entries = history_list();
+
+        for (int i = 0; i < hist_state->length; i++) {
+            printf("%5d %s\n", i + 1, hist_entries[i]->line);
+        }
+        
+        free(hist_state);
+        
         break;
     }
 
@@ -231,7 +239,7 @@ static int execPipe(ASTNode *node) {
         }
 
         close(pipefd[0]);
-        close(pipefd[1]);   
+        close(pipefd[1]);
 
         int status;
         waitpid(left_pid, NULL, 0);

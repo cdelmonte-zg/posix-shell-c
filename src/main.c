@@ -135,15 +135,24 @@ static int execCommand(ASTNode *node) {
     }
 
     case CMD_BUILTIN_HISTORY: {
+
+        int limit = (node->cmd.argc > 0) ? atoi(node->cmd.argv[0]) : 0;
+
         HISTORY_STATE *hist_state = history_get_history_state();
         HIST_ENTRY **hist_entries = history_list();
 
+        if (limit == 0 || limit > hist_state->length) {
+            limit = hist_state->length;
+        } 
+
         for (int i = 0; i < hist_state->length; i++) {
-            printf("%5d %s\n", i + 1, hist_entries[i]->line);
+
+            if (hist_state->length - i <= limit)
+                printf("%5d %s\n", i + 1, hist_entries[i]->line);
         }
-        
+
         free(hist_state);
-        
+
         break;
     }
 

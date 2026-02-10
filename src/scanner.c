@@ -51,6 +51,12 @@ Token nextToken(Scanner *scanner) {
         return token;
     }
 
+    if (*scanner->current == '|') {
+        token.type = TOK_PIPE;
+        scanner->current++;
+        return token;
+    }
+
     if (*scanner->current == '>' ||
         ((*scanner->current == '1' || *scanner->current == '2') &&
          scanner->current[1] == '>')) {
@@ -81,7 +87,7 @@ Token nextToken(Scanner *scanner) {
     buf_len = 0;
 
     while (*scanner->current != ' ' && *scanner->current != '\0' &&
-           *scanner->current != '\n' && *scanner->current != '>') {
+           *scanner->current != '\n' && *scanner->current != '|' && *scanner->current != '>') {
         if (*scanner->current == '\\' && scanner->current[1] != '\0') {
             scanner->current++;
             buffer[buf_len++] = *scanner->current++;

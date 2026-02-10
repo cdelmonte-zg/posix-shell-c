@@ -36,15 +36,21 @@ CommandType resolveCommandType(const char *start) {
 }
 
 ASTNode *parseSimpleCommand(Scanner *scanner) {
-
     ASTNode *node = malloc(sizeof(ASTNode));
     initASTNode(node, NODE_COMMAND);
     node->cmd.argv = malloc(8 * sizeof(char *));
 
     bool commandFound = false;
 
-    Token tok = nextToken(scanner);
-    while (tok.type != TOK_EOL && tok.type != TOK_EOF) {
+    Token tok;
+    while (true) {
+        tok = peekToken(scanner);
+        if (tok.type == TOK_EOL || tok.type == TOK_EOF ||
+            tok.type == TOK_PIPE) {
+            break;
+        }
+        tok = nextToken(scanner);
+
         if (isRedirect(tok.type)) {
             parseRedirects(node, scanner, tok.type);
         } else if (tok.type == TOK_WORD) {
@@ -61,8 +67,6 @@ ASTNode *parseSimpleCommand(Scanner *scanner) {
                 node->cmd.argv[node->cmd.argc++] = tok.start;
             }
         }
-
-        tok = nextToken(scanner);
     }
 
     if (tok.type == TOK_EOF) {
@@ -73,11 +77,29 @@ ASTNode *parseSimpleCommand(Scanner *scanner) {
     return node;
 }
 
+ASTNode *parsePipe(Scanner *scanner) {
+    ASTNode *left = parseSimpleCommand(scanner);
+
+    Token tok = peekToken(scanner);
+
+    if (tok.type == TOK_PIPE) {
+        nextToken(scanner);
+
+        ASTNode *pipeNode = malloc(sizeof(ASTNode));
+        initASTNode(pipeNode, NODE_PIPE);
+        pipeNode->binary.left = left;
+        pipeNode->binary.right = parsePipe(scanner);
+        return pipeNode;
+    }
+
+    return left;
+}
+
 ASTNode *parse(const char *input) {
     Scanner scanner;
     initScanner(&scanner, input);
 
-    return parseSimpleCommand(&scanner);
+    return parsePipe(&scanner);
 }
 
 void initASTNode(ASTNode *node, NodeType type) {

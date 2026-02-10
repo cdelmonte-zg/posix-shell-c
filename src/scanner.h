@@ -9,6 +9,7 @@ typedef enum {
     TOK_REDIRECT_ERR,
     TOK_REDIRECT_ERR_APPEND,
     TOK_WORD,
+    TOK_PIPE,
     TOK_EOL,
     TOK_EOF,
 } TokenType;

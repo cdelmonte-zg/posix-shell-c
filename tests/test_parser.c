@@ -189,6 +189,128 @@ void test_empty_line() {
     printf("OK\n");
 }
 
+void test_simple_pipe() {
+    printf("test_simple_pipe... ");
+
+    ASTNode *node = parse("ls | grep foo\n");
+
+    assert(node->type == NODE_PIPE);
+    assert(node->binary.left->type == NODE_COMMAND);
+    assert(node->binary.left->cmd.type == CMD_EXTERNAL);
+    assert(strcmp(node->binary.left->cmd.argv[0], "ls") == 0);
+    assert(node->binary.right->type == NODE_COMMAND);
+    assert(node->binary.right->cmd.type == CMD_EXTERNAL);
+    assert(strcmp(node->binary.right->cmd.argv[0], "grep") == 0);
+    assert(strcmp(node->binary.right->cmd.argv[1], "foo") == 0);
+
+    freeASTNode(node);
+    printf("OK\n");
+}
+
+void test_triple_pipe() {
+    printf("test_triple_pipe... ");
+
+    ASTNode *node = parse("cat file | grep pattern | wc -l\n");
+
+    // Structure: PIPE(cat, PIPE(grep, wc))
+    assert(node->type == NODE_PIPE);
+    assert(node->binary.left->type == NODE_COMMAND);
+    assert(strcmp(node->binary.left->cmd.argv[0], "cat") == 0);
+
+    assert(node->binary.right->type == NODE_PIPE);
+    assert(node->binary.right->binary.left->type == NODE_COMMAND);
+    assert(strcmp(node->binary.right->binary.left->cmd.argv[0], "grep") == 0);
+
+    assert(node->binary.right->binary.right->type == NODE_COMMAND);
+    assert(strcmp(node->binary.right->binary.right->cmd.argv[0], "wc") == 0);
+
+    freeASTNode(node);
+    printf("OK\n");
+}
+
+void test_pipe_with_builtin() {
+    printf("test_pipe_with_builtin... ");
+
+    ASTNode *node = parse("echo hello | cat\n");
+
+    assert(node->type == NODE_PIPE);
+    assert(node->binary.left->type == NODE_COMMAND);
+    assert(node->binary.left->cmd.type == CMD_BUILTIN_ECHO);
+    assert(node->binary.right->type == NODE_COMMAND);
+    assert(node->binary.right->cmd.type == CMD_EXTERNAL);
+
+    freeASTNode(node);
+    printf("OK\n");
+}
+
+void test_no_pipe_single_command() {
+    printf("test_no_pipe_single_command... ");
+
+    ASTNode *node = parse("ls -la\n");
+
+    // Should be a simple command, not a pipe node
+    assert(node->type == NODE_COMMAND);
+    assert(node->cmd.type == CMD_EXTERNAL);
+    assert(strcmp(node->cmd.argv[0], "ls") == 0);
+
+    freeASTNode(node);
+    printf("OK\n");
+}
+
+void test_pipe_with_redirect() {
+    printf("test_pipe_with_redirect... ");
+
+    ASTNode *node = parse("cat file | grep foo > out.txt\n");
+
+    assert(node->type == NODE_PIPE);
+    assert(node->binary.left->type == NODE_COMMAND);
+    assert(strcmp(node->binary.left->cmd.argv[0], "cat") == 0);
+
+    // Right side has redirect
+    assert(node->binary.right->type == NODE_COMMAND);
+    assert(strcmp(node->binary.right->cmd.argv[0], "grep") == 0);
+    assert(node->binary.right->redirects_count == 1);
+    assert(strcmp(node->binary.right->redirects[0]->filename, "out.txt") == 0);
+
+    freeASTNode(node);
+    printf("OK\n");
+}
+
+void test_pipe_four_commands() {
+    printf("test_pipe_four_commands... ");
+
+    ASTNode *node = parse("cat | grep | sed | awk\n");
+
+    // Structure: PIPE(cat, PIPE(grep, PIPE(sed, awk)))
+    assert(node->type == NODE_PIPE);
+    assert(strcmp(node->binary.left->cmd.argv[0], "cat") == 0);
+
+    assert(node->binary.right->type == NODE_PIPE);
+    assert(strcmp(node->binary.right->binary.left->cmd.argv[0], "grep") == 0);
+
+    assert(node->binary.right->binary.right->type == NODE_PIPE);
+    assert(strcmp(node->binary.right->binary.right->binary.left->cmd.argv[0], "sed") == 0);
+
+    assert(node->binary.right->binary.right->binary.right->type == NODE_COMMAND);
+    assert(strcmp(node->binary.right->binary.right->binary.right->cmd.argv[0], "awk") == 0);
+
+    freeASTNode(node);
+    printf("OK\n");
+}
+
+void test_pipe_with_quotes() {
+    printf("test_pipe_with_quotes... ");
+
+    ASTNode *node = parse("echo \"hello world\" | cat\n");
+
+    assert(node->type == NODE_PIPE);
+    assert(node->binary.left->cmd.type == CMD_BUILTIN_ECHO);
+    assert(strcmp(node->binary.left->cmd.argv[0], "hello world") == 0);
+
+    freeASTNode(node);
+    printf("OK\n");
+}
+
 int main() {
     printf("\nParser Tests\n\n");
 
@@ -205,6 +327,15 @@ int main() {
     test_incomplete_input();
     test_complete_input();
     test_empty_line();
+
+    // Pipeline tests
+    test_simple_pipe();
+    test_triple_pipe();
+    test_pipe_with_builtin();
+    test_no_pipe_single_command();
+    test_pipe_with_redirect();
+    test_pipe_four_commands();
+    test_pipe_with_quotes();
 
     printf("\nAll tests passed!\n\n");
     return 0;

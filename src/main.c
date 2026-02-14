@@ -135,23 +135,52 @@ static int execCommand(ASTNode *node) {
     }
 
     case CMD_BUILTIN_HISTORY: {
+        int limit = 0;
+        bool load = false;
+        char* file = NULL;
 
-        int limit = (node->cmd.argc > 0) ? atoi(node->cmd.argv[0]) : 0;
+        if (node->cmd.argc > 0) {
+            int i = 0;
+            if (isdigit(**node->cmd.argv)) {
+                limit = atoi(node->cmd.argv[0]);
+                i = 1;
+            }
 
-        HISTORY_STATE *hist_state = history_get_history_state();
-        HIST_ENTRY **hist_entries = history_list();
+            for (; i < node->cmd.argc; i++) {
+                if (strcmp(node->cmd.argv[i], "-r") == 0) {
+                    if (i + 1 == node->cmd.argc) {
+                        fprintf(stderr, "error\n");
+                        break;
+                    }
 
-        if (limit == 0 || limit > hist_state->length) {
-            limit = hist_state->length;
-        } 
+                    file = node->cmd.argv[++i];
 
-        for (int i = 0; i < hist_state->length; i++) {
-
-            if (hist_state->length - i <= limit)
-                printf("%5d %s\n", i + 1, hist_entries[i]->line);
+                    if (file == NULL) {
+                        fprintf(stderr, "Error: no filename.\n");
+                        break;
+                    }
+                    load = true;                    
+                }
+            }
         }
+        if (load) {
+            read_history(file);
+        } else {
+            HISTORY_STATE *hist_state = history_get_history_state();
+            HIST_ENTRY **hist_entries = history_list();
 
-        free(hist_state);
+            if (limit == 0 || limit > hist_state->length) {
+                limit = hist_state->length;
+            }
+
+            for (int i = 0; i < hist_state->length; i++) {
+
+                if (hist_state->length - i <= limit)
+                    printf("%5d %s\n", i + 1, hist_entries[i]->line);
+            }
+
+            free(hist_state);
+        }
 
         break;
     }

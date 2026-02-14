@@ -24,6 +24,13 @@ typedef enum {
     APPEND_HISTORY,
 } HistoryOp;
 
+void cleanup(void) {
+    char* history_file = getenv("HISTFILE");
+    if (history_file!= NULL) {
+        write_history(history_file);
+    }
+}
+
 static char *commandGenerator(const char *text, int state) {
     if (state == 0) {
         currentResult = completeCommand(text, strlen(text));
@@ -348,6 +355,7 @@ static int interpret(char *input) {
 int main(int argc, char *argv[]) {
     rl_attempted_completion_function = shellCompletion;
     rl_completion_display_matches_hook = displayMatches;
+    atexit(cleanup);
     
     char* history_file = getenv("HISTFILE");
     if (history_file!= NULL) {

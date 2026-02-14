@@ -15,11 +15,13 @@
 static CompletionResult currentResult;
 static int currentIndex;
 static int exit_code = 0;
+static int latest_append_history;
 
 typedef enum {
     READ_HISTORY,
     LOAD_HISTORY,
     SAVE_HISTORY,
+    APPEND_HISTORY,
 } HistoryOp;
 
 static char *commandGenerator(const char *text, int state) {
@@ -179,6 +181,19 @@ static int execCommand(ASTNode *node) {
                         break;
                     }
                     op = SAVE_HISTORY;
+                } else if (strcmp(node->cmd.argv[i], "-a") == 0) {
+                    if (i + 1 == node->cmd.argc) {
+                        fprintf(stderr, "error\n");
+                        break;
+                    }
+
+                    file = node->cmd.argv[++i];
+
+                    if (file == NULL) {
+                        fprintf(stderr, "Error: no filename.\n");
+                        break;
+                    }
+                    op = APPEND_HISTORY;
                 }
             }
         }
@@ -190,6 +205,13 @@ static int execCommand(ASTNode *node) {
         case SAVE_HISTORY:
             write_history(file);
             break;
+        case APPEND_HISTORY: {
+            int new_entries = history_length - latest_append_history;
+            if (new_entries > 0)
+                append_history(new_entries, file);
+            latest_append_history = history_length;
+            break;
+        }
         default: {
             HISTORY_STATE *hist_state = history_get_history_state();
             HIST_ENTRY **hist_entries = history_list();
@@ -326,6 +348,7 @@ static int interpret(char *input) {
 int main(int argc, char *argv[]) {
     rl_attempted_completion_function = shellCompletion;
     rl_completion_display_matches_hook = displayMatches;
+    latest_append_history = history_length;
 
     while (1) {
         char *input = readline("$ ");

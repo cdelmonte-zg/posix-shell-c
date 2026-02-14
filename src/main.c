@@ -16,6 +16,12 @@ static CompletionResult currentResult;
 static int currentIndex;
 static int exit_code = 0;
 
+typedef enum {
+    READ_HISTORY,
+    LOAD_HISTORY,
+    SAVE_HISTORY,
+} HistoryOp;
+
 static char *commandGenerator(const char *text, int state) {
     if (state == 0) {
         currentResult = completeCommand(text, strlen(text));
@@ -136,8 +142,8 @@ static int execCommand(ASTNode *node) {
 
     case CMD_BUILTIN_HISTORY: {
         int limit = 0;
-        bool load = false;
-        char* file = NULL;
+        HistoryOp op = READ_HISTORY;
+        char *file = NULL;
 
         if (node->cmd.argc > 0) {
             int i = 0;
@@ -159,13 +165,32 @@ static int execCommand(ASTNode *node) {
                         fprintf(stderr, "Error: no filename.\n");
                         break;
                     }
-                    load = true;                    
+                    op = LOAD_HISTORY;
+                } else if (strcmp(node->cmd.argv[i], "-w") == 0) {
+                    if (i + 1 == node->cmd.argc) {
+                        fprintf(stderr, "error\n");
+                        break;
+                    }
+
+                    file = node->cmd.argv[++i];
+
+                    if (file == NULL) {
+                        fprintf(stderr, "Error: no filename.\n");
+                        break;
+                    }
+                    op = SAVE_HISTORY;
                 }
             }
         }
-        if (load) {
+
+        switch (op) {
+        case LOAD_HISTORY:
             read_history(file);
-        } else {
+            break;
+        case SAVE_HISTORY:
+            write_history(file);
+            break;
+        default: {
             HISTORY_STATE *hist_state = history_get_history_state();
             HIST_ENTRY **hist_entries = history_list();
 
@@ -181,7 +206,7 @@ static int execCommand(ASTNode *node) {
 
             free(hist_state);
         }
-
+        }
         break;
     }
 

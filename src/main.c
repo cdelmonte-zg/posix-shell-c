@@ -348,6 +348,11 @@ static int interpret(char *input) {
 int main(int argc, char *argv[]) {
     rl_attempted_completion_function = shellCompletion;
     rl_completion_display_matches_hook = displayMatches;
+    
+    char* history_file = getenv("HISTFILE");
+    if (history_file!= NULL) {
+        read_history(history_file);
+    }
     latest_append_history = history_length;
 
     while (1) {

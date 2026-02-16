@@ -3,6 +3,7 @@
 
 #include "completion.h"
 #include "parser.h"
+#include <errno.h>
 #include <fcntl.h>
 #include <readline/history.h>
 #include <readline/readline.h>
@@ -143,6 +144,45 @@ static int execCommand(ASTNode *node) {
     switch (node->cmd.type) {
     case CMD_NONE:
         break;
+
+    case CMD_BUILTIN_CD: {
+        const char *path =
+            (node->cmd.argc != 1) ? getenv("HOME") : node->cmd.argv[0];
+
+        if (path == NULL) {
+            fprintf(stderr, "cd: HOME not set.\n");
+            break;
+        }
+
+        if (path[0] == '~') {
+            const char *home = getenv("HOME");
+
+            if (home == NULL) {
+                fprintf(stderr, "cd: HOME not set.\n");
+                break;
+            }
+
+            char *expanded =
+                malloc(strlen(home) + strlen(path));
+            sprintf(expanded, "%s%s", home, path + 1);
+            path = expanded;
+        }
+
+        if (chdir(path) == -1) {
+            switch (errno) {
+            case ENOENT:
+                fprintf(stderr, "cd: %s: No such file or directory\n", path);
+                break;
+            }
+        } else {
+            char *pwd = getcwd(NULL, 0);
+            if (pwd != NULL) {
+                setenv("PWD", pwd, 1);
+                free(pwd);
+            }
+        }
+        break;
+    }
 
     case CMD_BUILTIN_EXIT: {
         exit_code = (node->cmd.argc > 0) ? atoi(node->cmd.argv[0]) : 0;

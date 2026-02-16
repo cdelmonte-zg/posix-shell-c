@@ -7,6 +7,7 @@
 #include <stdio.h>
 
 static const char *builtins[] = {
+    BUILTIN_CD,
     BUILTIN_ECHO,
     BUILTIN_EXIT,
     BUILTIN_HISTORY,

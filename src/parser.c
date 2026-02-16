@@ -20,6 +20,9 @@ static void parseRedirects(ASTNode *node, Scanner *scanner, TokenType type) {
 }
 
 CommandType resolveCommandType(const char *start) {
+    if (strcmp(start, BUILTIN_CD) == 0) {
+        return CMD_BUILTIN_CD;
+    }
     if (strcmp(start, BUILTIN_EXIT) == 0) {
         return CMD_BUILTIN_EXIT;
     }

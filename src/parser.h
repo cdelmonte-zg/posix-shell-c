@@ -19,6 +19,7 @@ typedef struct {
 
 // ============ BUILTIN NAMES ============
 
+#define BUILTIN_CD "cd"
 #define BUILTIN_ECHO "echo"
 #define BUILTIN_EXIT "exit"
 #define BUILTIN_HISTORY "history"
@@ -35,6 +36,7 @@ typedef enum {
 } NodeType;
 
 typedef enum {
+    CMD_BUILTIN_CD,
     CMD_BUILTIN_ECHO,
     CMD_BUILTIN_EXIT,
     CMD_BUILTIN_HISTORY,

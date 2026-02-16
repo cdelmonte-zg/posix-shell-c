@@ -10,6 +10,7 @@ static const char *builtins[] = {
     BUILTIN_ECHO,
     BUILTIN_EXIT,
     BUILTIN_HISTORY,
+    BUILTIN_PWD,
     BUILTIN_TYPE,
     NULL,
 };

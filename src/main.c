@@ -25,8 +25,8 @@ typedef enum {
 } HistoryOp;
 
 void cleanup(void) {
-    char* history_file = getenv("HISTFILE");
-    if (history_file!= NULL) {
+    char *history_file = getenv("HISTFILE");
+    if (history_file != NULL) {
         write_history(history_file);
     }
 }
@@ -152,7 +152,16 @@ static int execCommand(ASTNode *node) {
     case CMD_BUILTIN_HISTORY: {
         int limit = 0;
         HistoryOp op = READ_HISTORY;
-        char *file = NULL;
+        const char *file = NULL;
+
+        static const struct {
+            const char *flag;
+            HistoryOp op;
+        } flag_map[] = {
+            {"-r", LOAD_HISTORY},
+            {"-w", SAVE_HISTORY},
+            {"-a", APPEND_HISTORY},
+        };
 
         if (node->cmd.argc > 0) {
             int i = 0;
@@ -162,48 +171,21 @@ static int execCommand(ASTNode *node) {
             }
 
             for (; i < node->cmd.argc; i++) {
-                if (strcmp(node->cmd.argv[i], "-r") == 0) {
-                    if (i + 1 == node->cmd.argc) {
-                        fprintf(stderr, "error\n");
-                        break;
+                for (int f = 0; f < 3; f++) {
+                    if (strcmp(node->cmd.argv[i], flag_map[f].flag) == 0) {
+                        if (i + 1 >= node->cmd.argc) {
+                            fprintf(stderr, "history: %s: missing filename\n",
+                                    flag_map[f].flag);
+                            goto done_parsing;
+                        }
+                        file = node->cmd.argv[++i];
+                        op = flag_map[f].op;
+                        goto done_parsing;
                     }
-
-                    file = node->cmd.argv[++i];
-
-                    if (file == NULL) {
-                        fprintf(stderr, "Error: no filename.\n");
-                        break;
-                    }
-                    op = LOAD_HISTORY;
-                } else if (strcmp(node->cmd.argv[i], "-w") == 0) {
-                    if (i + 1 == node->cmd.argc) {
-                        fprintf(stderr, "error\n");
-                        break;
-                    }
-
-                    file = node->cmd.argv[++i];
-
-                    if (file == NULL) {
-                        fprintf(stderr, "Error: no filename.\n");
-                        break;
-                    }
-                    op = SAVE_HISTORY;
-                } else if (strcmp(node->cmd.argv[i], "-a") == 0) {
-                    if (i + 1 == node->cmd.argc) {
-                        fprintf(stderr, "error\n");
-                        break;
-                    }
-
-                    file = node->cmd.argv[++i];
-
-                    if (file == NULL) {
-                        fprintf(stderr, "Error: no filename.\n");
-                        break;
-                    }
-                    op = APPEND_HISTORY;
                 }
             }
         }
+    done_parsing:
 
         switch (op) {
         case LOAD_HISTORY:
@@ -223,15 +205,12 @@ static int execCommand(ASTNode *node) {
             HISTORY_STATE *hist_state = history_get_history_state();
             HIST_ENTRY **hist_entries = history_list();
 
-            if (limit == 0 || limit > hist_state->length) {
+            if (limit == 0 || limit > hist_state->length)
                 limit = hist_state->length;
-            }
 
-            for (int i = 0; i < hist_state->length; i++) {
-
-                if (hist_state->length - i <= limit)
-                    printf("%5d %s\n", i + 1, hist_entries[i]->line);
-            }
+            int start = hist_state->length - limit;
+            for (int i = start; i < hist_state->length; i++)
+                printf("%5d %s\n", i + 1, hist_entries[i]->line);
 
             free(hist_state);
         }
@@ -255,6 +234,22 @@ static int execCommand(ASTNode *node) {
         break;
     }
 
+    case CMD_BUILTIN_PWD: {
+        int saved_stdout, saved_stderr;
+        applyRedirects(node, &saved_stdout, &saved_stderr);
+
+        char *path = getcwd(NULL, 0);
+        if (path == NULL) {
+            fprintf(stderr, "Error executing pwd.");
+        } else {
+            printf("%s\n", path);
+            free(path);
+        }
+
+        restoreRedirects(saved_stdout, saved_stderr);
+        break;
+    }
+
     case CMD_BUILTIN_TYPE: {
         int saved_stdout, saved_stderr;
         applyRedirects(node, &saved_stdout, &saved_stderr);
@@ -263,6 +258,7 @@ static int execCommand(ASTNode *node) {
             if (strcmp(node->cmd.argv[i], BUILTIN_ECHO) == 0 ||
                 strcmp(node->cmd.argv[i], BUILTIN_TYPE) == 0 ||
                 strcmp(node->cmd.argv[i], BUILTIN_HISTORY) == 0 ||
+                strcmp(node->cmd.argv[i], BUILTIN_PWD) == 0 ||
                 strcmp(node->cmd.argv[i], BUILTIN_EXIT) == 0) {
                 printf("%s is a shell builtin\n", node->cmd.argv[i]);
             } else {
@@ -356,9 +352,9 @@ int main(int argc, char *argv[]) {
     rl_attempted_completion_function = shellCompletion;
     rl_completion_display_matches_hook = displayMatches;
     atexit(cleanup);
-    
-    char* history_file = getenv("HISTFILE");
-    if (history_file!= NULL) {
+
+    char *history_file = getenv("HISTFILE");
+    if (history_file != NULL) {
         read_history(history_file);
     }
     latest_append_history = history_length;

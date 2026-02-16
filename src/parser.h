@@ -21,8 +21,9 @@ typedef struct {
 
 #define BUILTIN_ECHO "echo"
 #define BUILTIN_EXIT "exit"
-#define BUILTIN_TYPE "type"
 #define BUILTIN_HISTORY "history"
+#define BUILTIN_PWD "pwd"
+#define BUILTIN_TYPE "type"
 
 // ============ SIMPLE COMMAND ============
 
@@ -36,8 +37,9 @@ typedef enum {
 typedef enum {
     CMD_BUILTIN_ECHO,
     CMD_BUILTIN_EXIT,
-    CMD_BUILTIN_TYPE,
     CMD_BUILTIN_HISTORY,
+    CMD_BUILTIN_PWD,
+    CMD_BUILTIN_TYPE,
     CMD_EXTERNAL,
     CMD_NONE,
 } CommandType;

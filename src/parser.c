@@ -28,6 +28,10 @@ CommandType resolveCommandType(const char *start) {
         return CMD_BUILTIN_HISTORY;
     }
 
+    if (strcmp(start, BUILTIN_PWD) == 0) {
+        return CMD_BUILTIN_PWD;
+    }
+
     if (strcmp(start, BUILTIN_TYPE) == 0) {
         return CMD_BUILTIN_TYPE;
     }
